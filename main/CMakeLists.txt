@@ -1,5 +1,6 @@
 idf_component_register(
 SRCS
+    "job_timing.cpp"
     "main.cpp"
     "nvs_config.cpp"
     "system.cpp"

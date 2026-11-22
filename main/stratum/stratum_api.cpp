@@ -21,6 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "esp_timer.h" // new
+
 
 #include "macros.h"
 
@@ -219,15 +221,20 @@ bool StratumApi::parseMethods(JsonDocument &doc, const char *method_str, Stratum
 
     switch (message->method) {
     case MINING_NOTIFY: {
-        ESP_LOGI(TAG, "mining notify");
+        const int64_t notify_time_us = esp_timer_get_time(); // new 
 
+        ESP_LOGI(TAG, "mining notify");
+        
         // CALLOC is important here because freeMiningNotify() may be called
         // while only some fields have been initialized.
         mining_notify *new_work = (mining_notify *) CALLOC(1, sizeof(mining_notify));
+
         if (new_work == NULL) {
             ESP_LOGE(TAG, "Failed to allocate mining_notify");
             return false;
         }
+
+        new_work->timing_notify_us = notify_time_us; // new 
 
         JsonArray params = doc["params"].as<JsonArray>();
 

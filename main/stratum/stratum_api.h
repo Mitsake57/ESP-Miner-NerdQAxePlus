@@ -41,6 +41,9 @@ typedef struct
 {
     char *job_id;
 
+    // Experiment: when mining.notify was recognized
+    int64_t timing_notify_us; // new
+
     bool raw_header_mode;
     uint8_t raw_header[RAW_HEADER_SIZE];
 

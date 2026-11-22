@@ -16,6 +16,8 @@
 #include "macros.h"
 #include "system.h"
 
+#include "job_timing.h" // new
+
 #define PRIMARY 0
 #define SECONDARY 1
 
@@ -338,6 +340,12 @@ void create_job_mining_notify(int pool, mining_notify *notify, bool abandonWork)
             asicJobs.cleanJobs(pool);
         }
         ensureV1(pool)->create_job_mining_notify(notify);
+
+        job_timing::notify( // new
+            pool,
+            notify->job_id,
+            notify->timing_notify_us
+        );
     }
     trigger_job_creation();
 }
@@ -395,6 +403,9 @@ void create_jobs_task(void *pvParameters)
         }
 
         bm_job *next_job = nullptr;
+
+        bool measure_this_job = false; // new
+
         int active_pool = 0;
         const char *active_pool_str = "";
 
@@ -420,8 +431,47 @@ void create_jobs_task(void *pvParameters)
                 ESP_LOGI(TAG, "(%s) New Work Received %s", active_pool_str, mi->getJobId());
             }
 
-            uint32_t asic_diff = STRATUM_MANAGER->selectAsicDiff(active_pool, mi->getActiveDifficulty());
-            next_job = mi->buildBmJob(extranonce_2, active_pool, asic_diff);
+            
+            uint32_t asic_diff =
+                STRATUM_MANAGER->selectAsicDiff(
+                    active_pool,
+                    mi->getActiveDifficulty()
+                );
+            // new block
+            // t1: job construction about to begin
+            const int64_t build_start_us = esp_timer_get_time();
+
+            measure_this_job = job_timing::begin_build(
+                active_pool,
+                mi->getJobId(),
+                build_start_us
+            );
+
+            // Original job construction
+            next_job = mi->buildBmJob(
+                extranonce_2,
+                active_pool,
+                asic_diff
+            );
+
+            // t2: job construction finished
+            const int64_t build_end_us = esp_timer_get_time();
+
+            if (measure_this_job) {
+                if (next_job) {
+                    job_timing::end_build(
+                        active_pool,
+                        next_job->jobid,
+                        next_job->extranonce2,
+                        build_end_us
+                    );
+                } else {
+                    job_timing::cancel_build(
+                        active_pool,
+                        mi->getJobId()
+                    );
+                }
+            }
         } // mutex
 
         // set asic difficulty
@@ -433,7 +483,38 @@ void create_jobs_task(void *pvParameters)
         }
         last_submit_time = current_time;
 
-        int asic_job_id = asics->sendWork(extranonce_2, next_job);
+
+        // new block
+        // t3: starting ASIC work dispatch
+        const int64_t send_start_us = esp_timer_get_time();
+
+        if (measure_this_job) {
+            job_timing::begin_send(
+                active_pool,
+                next_job->jobid,
+                next_job->extranonce2,
+                send_start_us
+            );
+        }
+
+        // Original operation
+        int asic_job_id =
+            asics->sendWork(extranonce_2, next_job);
+
+        // t4: sendWork returned
+        const int64_t send_end_us = esp_timer_get_time();
+
+        if (measure_this_job) {
+            job_timing::end_send(
+                active_pool,
+                next_job->jobid,
+                next_job->extranonce2,
+                asic_job_id,
+                send_end_us
+            );
+        }
+        // end new block
+
 
         ESP_LOGD(TAG, "(%s) Sent Job (%d): %02X", active_pool_str, active_pool, asic_job_id);
 

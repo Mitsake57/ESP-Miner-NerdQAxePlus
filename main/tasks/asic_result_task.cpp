@@ -13,6 +13,9 @@
 #include "simple_ring64.hpp"
 #include "utils.h"
 
+#include "esp_timer.h" // new
+#include "job_timing.h" // new
+
 static const char *TAG = "asic_result";
 
 static SimpleRing64<32> s_seen_keys;
@@ -59,6 +62,8 @@ void ASIC_result_task(void *pvParameters)
         if (!asics->processWork(&asic_result)) {
             continue;
         }
+        // t5: an ASIC response was received
+        const int64_t result_time_us = esp_timer_get_time(); // new
 
         if (asic_result.is_reg_resp) {
             switch (asic_result.reg) {
@@ -145,10 +150,25 @@ void ASIC_result_task(void *pvParameters)
             SYSTEM_MODULE.pushShare(asic_result.asic_nr);
         }
 
-        // send duplicates to the server (they will get rejected and counted as rejected)
-        if (nonce_diff >= job->pool_diff) { 
-            int64_t submit_start = esp_timer_get_time(); // new
+        
+        if (nonce_diff >= job->pool_diff) { // new changed
 
+            // t6: about to submit a valid share
+            const int64_t submit_time_us = esp_timer_get_time();
+
+            job_timing::Sample timing_result;
+
+            bool completed = job_timing::complete(
+                job->pool_id,
+                job->jobid,
+                job->extranonce2,
+                asic_job_id,
+                result_time_us,
+                submit_time_us,
+                &timing_result
+            );
+
+            // Original Stratum submission
             STRATUM_MANAGER->submitShare(
                 job->pool_id,
                 job->jobid,
@@ -159,20 +179,12 @@ void ASIC_result_task(void *pvParameters)
                 job->version
             );
 
-            total_submit_us += esp_timer_get_time() - submit_start; // new
-
-            profile_count++; // new
-
-            if (profile_count % 1000 == 0) {
-                ESP_LOGI(
-                    TAG,
-                    "PROFILE: avg ASIC result gap=%llu us, verify=%llu us, submit=%llu us",
-                    gap_count ? total_gap_us / gap_count : 0,
-                    result_count ? total_verify_us / result_count : 0,
-                    profile_count ? total_submit_us / profile_count : 0
-                );
+            // Print only the first valid share for a new job
+            if (completed) {
+                job_timing::print(timing_result);
             }
         }
+
 
         STRATUM_MANAGER->checkForBestDiff(job->pool_id, nonce_diff, job->target);
 
