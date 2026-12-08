@@ -6,6 +6,8 @@
 
 #include "esp_log.h"
 
+#define ENABLE_JOB_TIMING_LOGS 0
+
 namespace job_timing {
 
 static constexpr int SLOT_COUNT = 32;
@@ -186,34 +188,36 @@ void print(const Sample &s)
         return static_cast<double>(end - start) / 1000.0;
     };
 
-    ESP_LOGI(TAG, "========== JOB TIMING ==========");
-    ESP_LOGI(TAG, "Stratum job: %s", s.job_id);
-    ESP_LOGI(TAG, "ASIC job ID: %d", s.asic_job_id);
+    #if ENABLE_JOB_TIMING_LOGS
+        ESP_LOGI(TAG, "========== JOB TIMING ==========");
+        ESP_LOGI(TAG, "Stratum job: %s", s.job_id);
+        ESP_LOGI(TAG, "ASIC job ID: %d", s.asic_job_id);
 
-    ESP_LOGI(TAG, "Notify -> build:     %.3f ms",
-             ms(s.notify_us, s.build_start_us));
+        ESP_LOGI(TAG, "Notify -> build:     %.3f ms",
+                ms(s.notify_us, s.build_start_us));
 
-    ESP_LOGI(TAG, "Job construction:    %.3f ms",
-             ms(s.build_start_us, s.build_end_us));
+        ESP_LOGI(TAG, "Job construction:    %.3f ms",
+                ms(s.build_start_us, s.build_end_us));
 
-    ESP_LOGI(TAG, "Build -> send:       %.3f ms",
-             ms(s.build_end_us, s.send_start_us));
+        ESP_LOGI(TAG, "Build -> send:       %.3f ms",
+                ms(s.build_end_us, s.send_start_us));
 
-    ESP_LOGI(TAG, "sendWork duration:   %.3f ms",
-             ms(s.send_start_us, s.send_end_us));
+        ESP_LOGI(TAG, "sendWork duration:   %.3f ms",
+                ms(s.send_start_us, s.send_end_us));
 
-    ESP_LOGI(TAG, "Send -> first share: %.3f ms",
-             ms(s.send_end_us, s.first_result_us));
+        ESP_LOGI(TAG, "Send -> first share: %.3f ms",
+                ms(s.send_end_us, s.first_result_us));
 
-    ESP_LOGI(TAG, "Result -> submit:    %.3f ms",
-             ms(s.first_result_us, s.submit_us));
+        ESP_LOGI(TAG, "Result -> submit:    %.3f ms",
+                ms(s.first_result_us, s.submit_us));
 
-    ESP_LOGI(TAG, "-------------------------------");
+        ESP_LOGI(TAG, "-------------------------------");
 
-    ESP_LOGI(TAG, "TOTAL:               %.3f ms",
-             ms(s.notify_us, s.submit_us));
+        ESP_LOGI(TAG, "TOTAL:               %.3f ms",
+                ms(s.notify_us, s.submit_us));
 
-    ESP_LOGI(TAG, "===============================");
+        ESP_LOGI(TAG, "===============================");
+    #endif
 }
 
 }
